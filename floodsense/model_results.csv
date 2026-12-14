@@ -1,0 +1,4 @@
+Model,Accuracy,Precision,Recall
+Random Forest,0.9247,0.9301,0.9247
+Logistic Regression,0.9189,0.9287,0.9189
+Old system (no prediction),0.7278,0.7287,0.7278

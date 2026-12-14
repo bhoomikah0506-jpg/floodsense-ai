@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FloodSense AI - Flood Prediction and Early Warning</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<style>
+  :root {
+    --ink: #10222b;
+    --muted: #5d7079;
+    --paper: #e8edef;
+    --panel: #fbfcfc;
+    --line: #cfd9dd;
+    --water: #0e5a74;
+    --normal: #2c8a57;
+    --warning: #d99a00;
+    --critical: #c4301d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.45;
+  }
+  header {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    padding: 14px 24px; background: var(--water); color: #fff;
+  }
+  header h1 { margin: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: 0.2px; }
+  header p { margin: 2px 0 0; font-size: 0.9rem; opacity: 0.85; }
+  .head-right { display: flex; align-items: center; gap: 16px; font-size: 0.9rem; }
+  button {
+    font: inherit; font-weight: 500; cursor: pointer; border-radius: 6px; padding: 9px 16px;
+    border: 1px solid #fff; background: transparent; color: #fff;
+  }
+  button:hover { background: rgba(255,255,255,0.15); }
+  button.on { background: #fff; color: var(--water); }
+  button:focus-visible { outline: 3px solid #ffd966; outline-offset: 2px; }
+
+  main { display: grid; grid-template-columns: 1fr 400px; gap: 16px; padding: 16px 24px; }
+  #map { height: 560px; border-radius: 8px; border: 1px solid var(--line); }
+  .side { display: flex; flex-direction: column; gap: 12px; }
+
+  .banner { padding: 12px 14px; border-radius: 8px; font-weight: 500; border: 1px solid var(--line); background: var(--panel); }
+  .banner.alert { background: var(--critical); color: #fff; border-color: var(--critical); }
+  .banner.watch { background: #fff3d1; border-color: var(--warning); }
+
+  .loc { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .loc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .loc h3 { margin: 0; font-size: 1rem; }
+  .depth { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+  .chip { border-radius: 6px; padding: 6px 10px; border: 1px solid var(--line); font-size: 0.85rem; }
+  .chip b { display: block; font-size: 1rem; }
+  .chip.Normal   { border-left: 5px solid var(--normal); }
+  .chip.Warning  { border-left: 5px solid var(--warning); }
+  .chip.Critical { border-left: 5px solid var(--critical); background: #fdebe8; }
+  .chip.Normal b { color: var(--normal); }
+  .chip.Warning b { color: #9a6c00; }
+  .chip.Critical b { color: var(--critical); }
+  .tag { font-size: 0.72rem; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 1px 7px; margin-left: 4px; white-space: nowrap; }
+  .tag.live { color: var(--water); border-color: var(--water); }
+  #liveNote { display: none; }
+  svg.spark { width: 100%; height: 44px; display: block; }
+  .meta { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); }
+
+  .search { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  .search-row { display: flex; gap: 8px; }
+  .search input { flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+  .search input:focus-visible { outline: 3px solid #9cc7d6; outline-offset: 1px; }
+  .search button { border: 1px solid var(--water); background: var(--water); color: #fff; }
+  .search button:hover { background: #0b4a60; }
+  #results { list-style: none; margin: 8px 0 0; padding: 0; }
+  #results li button { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); padding: 9px 4px; font-weight: 400; }
+  #results li button:hover { background: #eaf2f5; }
+  #msg { margin: 6px 0 0; font-size: 0.85rem; color: var(--muted); }
+  .remove { border: 0; background: transparent; color: var(--muted); padding: 0 4px; font-size: 1.1rem; line-height: 1; }
+  .remove:hover { color: var(--critical); background: transparent; }
+  #locations { max-height: 640px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
+  .alerts { margin: 0 24px 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  .alerts h2 { margin: 0 0 8px; font-size: 1rem; }
+  .alert-row { display: grid; grid-template-columns: 150px 190px 1fr; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 0.88rem; }
+  .empty { color: var(--muted); font-size: 0.9rem; }
+  .legend { font-size: 0.8rem; color: var(--muted); }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; padding: 12px; }
+    #map { height: 380px; }
+    .alerts { margin: 0 12px 16px; }
+    .alert-row { grid-template-columns: 1fr; gap: 2px; }
+    header { padding: 12px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>FloodSense AI</h1>
+    <p>Flood risk predicted 30 minutes ahead</p>
+  </div>
+  <div class="head-right">
+    <span id="clock">Connecting...</span>
+    <button id="rainBtn" type="button">Rain: Simulated</button>
+    <button id="stormBtn" type="button">Start heavy rain</button>
+  </div>
+</header>
+
+<main>
+  <div>
+    <div class="search">
+      <div class="search-row">
+        <input id="q" type="search" placeholder="Search a place, for example Silk Board Bengaluru" aria-label="Search a place" autocomplete="off">
+        <button id="searchBtn" type="button">Search</button>
+      </div>
+      <ul id="results"></ul>
+      <p id="msg">Search a place, then choose a result to start monitoring it.</p>
+    </div>
+    <div id="map" aria-label="Map of monitored locations"></div>
+    <p class="legend" id="liveNote">Live rain mode: real rain from Open-Meteo, one new reading every 5 minutes. Click Start heavy rain for a fast demo.</p>
+    <p class="legend">Marker fill = predicted risk in 30 minutes. Marker outline = risk right now.
+      Normal: under 30 cm. Warning: 30 to 60 cm. Critical: 60 cm or more.</p>
+  </div>
+  <div class="side">
+    <div id="banner" class="banner">Loading...</div>
+    <div id="locations"></div>
+  </div>
+</main>
+
+<section class="alerts">
+  <h2>SMS alerts</h2>
+  <div id="alerts"><p class="empty">No alerts yet. An SMS is sent when a Critical flood is predicted.</p></div>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const COLORS = { Normal: "#2c8a57", Warning: "#d99a00", Critical: "#c4301d" };
+  const map = L.map("map").setView([17.42, 78.47], 11);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18, attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(map);
+  const markers = {};
+  let stormOn = false;
+  let focusId = null;
+  let lastQuery = "";
+  let rainMode = "simulated";
+  function esc(t) { return String(t).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+  function spark(history) {
+    const w = 200, h = 44, max = 100;
+    const pts = history.map((v, i) => {
+      const x = history.length > 1 ? (i / (history.length - 1)) * w : 0;
+      const y = h - Math.min(v, max) / max * h;
+      return x.toFixed(1) + "," + y.toFixed(1);
+    }).join(" ");
+    const y30 = h - 30 / max * h, y60 = h - 60 / max * h;
+    return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Water depth history">
+      <line x1="0" x2="${w}" y1="${y30}" y2="${y30}" stroke="#d99a00" stroke-dasharray="3 3" stroke-width="1"/>
+      <line x1="0" x2="${w}" y1="${y60}" y2="${y60}" stroke="#c4301d" stroke-dasharray="3 3" stroke-width="1"/>
+      <polyline points="${pts}" fill="none" stroke="#0e5a74" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    </svg>`;
+  }
+
+  function render(data) {
+    rainMode = data.rain_mode;
+    const liveNow = rainMode === "live" && !data.storm;
+    document.getElementById("clock").textContent = "Updated " + data.time +
+      (liveNow ? (data.live_ok === false ? " - live rain unavailable" : " - live rain") : (data.raining ? " - raining" : " - dry"));
+    document.getElementById("rainBtn").textContent = rainMode === "live" ? "Rain: Live" : "Rain: Simulated";
+    document.getElementById("rainBtn").classList.toggle("on", rainMode === "live");
+    document.getElementById("liveNote").style.display = rainMode === "live" ? "block" : "none";
+    stormOn = data.storm;
+    const btn = document.getElementById("stormBtn");
+    btn.textContent = stormOn ? "Stop heavy rain" : "Start heavy rain";
+    btn.classList.toggle("on", stormOn);
+
+    const crit = data.locations.filter(l => l.predicted_risk === "Critical");
+    const warn = data.locations.filter(l => l.predicted_risk === "Warning");
+    const banner = document.getElementById("banner");
+    if (crit.length) {
+      banner.className = "banner alert";
+      banner.textContent = "Critical flood predicted at " + crit.map(l => l.name).join(", ") + ".";
+    } else if (warn.length) {
+      banner.className = "banner watch";
+      banner.textContent = "Warning predicted at " + warn.map(l => l.name).join(", ") + ".";
+    } else {
+      banner.className = "banner";
+      banner.textContent = "No flood predicted in the next 30 minutes.";
+    }
+
+    document.getElementById("locations").innerHTML = data.locations.map(l => `
+      <div class="loc">
+        <div class="loc-top"><h3>${esc(l.name)}<span class="tag">ID ${l.id}</span><span class="tag ${l.source.startsWith("live") ? "live" : ""}">${esc(l.source)}</span></h3><span class="depth">${l.depth_cm.toFixed(1)} cm <button class="remove" type="button" data-id="${l.id}" title="Stop monitoring this place" aria-label="Remove ${esc(l.name)}">&times;</button></span></div>
+        <div class="chips">
+          <div class="chip ${l.current_risk}">Now<b>${l.current_risk}</b></div>
+          <div class="chip ${l.predicted_risk}">In 30 minutes<b>${l.predicted_risk}</b></div>
+        </div>
+        ${spark(l.history)}
+        <div class="meta"><span>${l.rain_mm_hr !== null ? "Rain now: " + l.rain_mm_hr.toFixed(1) + " mm/h" : "Rain: " + l.rain_mm.toFixed(1) + " mm per 5 min"}</span>
+          <span>Chance of Critical: ${Math.round(l.probabilities.Critical * 100)}%</span></div>
+      </div>`).join("");
+
+    Object.keys(markers).forEach(id => {
+      if (!data.locations.some(l => String(l.id) === id)) { map.removeLayer(markers[id]); delete markers[id]; }
+    });
+    data.locations.forEach(l => {
+      const style = { radius: 16, fillColor: COLORS[l.predicted_risk], fillOpacity: 0.85,
+                      color: COLORS[l.current_risk], weight: 5 };
+      const popup = `<b>${esc(l.name)}</b><br>Depth: ${l.depth_cm.toFixed(1)} cm<br>` +
+        `Now: ${l.current_risk}<br>In 30 minutes: ${l.predicted_risk}`;
+      if (!markers[l.id]) {
+        markers[l.id] = L.circleMarker([l.lat, l.lon], style).addTo(map).bindPopup(popup);
+      } else {
+        markers[l.id].setStyle(style).setPopupContent(popup);
+      }
+    });
+    if (focusId !== null) {
+      const f = data.locations.find(l => l.id === focusId);
+      if (f) { map.setView([f.lat, f.lon], 12); markers[f.id].openPopup(); }
+      focusId = null;
+    }
+    if (!render.fitted) {
+      map.fitBounds(data.locations.map(l => [l.lat, l.lon]), { padding: [50, 50] });
+      render.fitted = true;
+    }
+  }
+
+  function renderAlerts(list) {
+    const box = document.getElementById("alerts");
+    if (!list.length) return;
+    box.innerHTML = list.map(a => `
+      <div class="alert-row"><span>${a.time}</span><span><b>${esc(a.location)}</b> (${a.status})</span>
+      <span>${esc(a.message)}</span></div>`).join("");
+  }
+
+  async function refresh() {
+    try {
+      const [s, a] = await Promise.all([fetch("/api/status"), fetch("/api/alerts")]);
+      render(await s.json());
+      renderAlerts(await a.json());
+    } catch (e) {
+      document.getElementById("clock").textContent = "Cannot reach the server";
+    }
+  }
+
+  document.getElementById("stormBtn").addEventListener("click", async () => {
+    await fetch("/api/storm", { method: "POST", headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ on: !stormOn }) });
+    refresh();
+  });
+
+  const msg = document.getElementById("msg");
+  const results = document.getElementById("results");
+  const q = document.getElementById("q");
+
+  async function search() {
+    const text = q.value.trim();
+    if (!text) { msg.textContent = "Type a place name first."; return; }
+    lastQuery = text;
+    msg.textContent = "Searching...";
+    results.innerHTML = "";
+    try {
+      const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=en&q=" + encodeURIComponent(text));
+      const list = await r.json();
+      if (!list.length) { msg.textContent = "No place found. Try adding the city name."; return; }
+      msg.textContent = "Choose the place to monitor:";
+      results.innerHTML = list.map((p, i) =>
+        `<li><button type="button" data-i="${i}">${esc(p.display_name)}</button></li>`).join("");
+      results.querySelectorAll("button").forEach(b => b.addEventListener("click", () => addPlace(list[b.dataset.i])));
+    } catch (e) {
+      msg.textContent = "Search needs an internet connection. Check your connection and try again.";
+    }
+  }
+
+  async function addPlace(p) {
+    const short = p.display_name.split(",").slice(0, 2).join(",").trim();
+    const isEnglish = /^[\x00-\x7F\u00C0-\u024F]+$/.test(short);   // no Kannada or other scripts
+    const name = isEnglish ? short : lastQuery;                        // otherwise use the name you typed
+    const r = await fetch("/api/locations", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name, lat: parseFloat(p.lat), lon: parseFloat(p.lon) }) });
+    const body = await r.json();
+    if (!r.ok) { msg.textContent = body.detail || "Could not add this place."; return; }
+    results.innerHTML = "";
+    q.value = "";
+    msg.textContent = body.existing ? name + " is already being monitored." : name + " added. Its prediction is shown in the list.";
+    focusId = body.id;
+    refresh();
+  }
+
+  document.getElementById("rainBtn").addEventListener("click", async () => {
+    await fetch("/api/rain-mode", { method: "POST", headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ mode: rainMode === "live" ? "simulated" : "live" }) });
+    refresh();
+  });
+
+  document.getElementById("searchBtn").addEventListener("click", search);
+  q.addEventListener("keydown", e => { if (e.key === "Enter") search(); });
+  document.getElementById("locations").addEventListener("click", async e => {
+    const b = e.target.closest(".remove");
+    if (!b) return;
+    const r = await fetch("/api/locations/" + b.dataset.id, { method: "DELETE" });
+    if (!r.ok) { msg.textContent = (await r.json()).detail; }
+    refresh();
+  });
+
+  refresh();
+  setInterval(refresh, 2000);
+</script>
+</body>
+</html>
