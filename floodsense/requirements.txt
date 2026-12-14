@@ -7,3 +7,4 @@ joblib
 matplotlib
 twilio
 python-dotenv
+google-genai
